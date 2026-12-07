@@ -20,6 +20,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Osuo — Build. Track. Evolve.">
+  <!-- Audit 2026-12-07: other sites see at most osuo-web's address, never
+       a screen's path. GitHub Pages sends no headers: meta only. -->
+  <meta name="referrer" content="strict-origin-when-cross-origin">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -56,6 +59,122 @@
 </head>
 <body>
   <div id="osuo-app"></div>
+  <!--
+    Sentry 2026-12-06 : « Illegal invocation at document.createEvent
+    (inject_content.js) » — a browser extension (or an in-app browser)
+    replaces document.createEvent in the page and breaks it; Osuo then
+    stopped. Before Flutter starts: if document.createEvent is not the
+    browser's own any more, the browser's own (taken from a blank frame of
+    this page) is put back on this document. If an error from such a
+    script still reaches the page, a notice says what to do instead of a
+    frozen screen.
+  -->
+  <script>
+    (function () {
+      // In-app browsers (iabjs:) throw on their own without breaking Osuo:
+      // filtered in Sentry, never this notice.
+      var foreign = /chrome-extension:|moz-extension:|safari(-web)?-extension:|webkit-masked-url:|inject_content\.js/i;
+      function isNative(fn) {
+        try {
+          return typeof fn === 'function' &&
+            /\{\s*\[native code\]\s*\}\s*$/.test(Function.prototype.toString.call(fn));
+        } catch (e) {
+          return false;
+        }
+      }
+      // The browser's own createEvent, when still reachable (the
+      // prototype, else a blank frame the extension left alone).
+      function nativeCreateEvent() {
+        var own = Document.prototype.createEvent;
+        if (isNative(own)) return own;
+        try {
+          var frame = document.createElement('iframe');
+          frame.setAttribute('aria-hidden', 'true');
+          frame.tabIndex = -1;
+          frame.style.display = 'none';
+          document.documentElement.appendChild(frame);
+          var other = frame.contentWindow.Document.prototype.createEvent;
+          if (isNative(other)) return other;
+        } catch (e) {}
+        return null;
+      }
+      // Without it: the same event, made by its constructor (« MouseEvents »
+      // → new MouseEvent('')); initEvent still works on it.
+      function byConstructor(type) {
+        var name = String(type).replace(/s$/, '');
+        var C = window[name];
+        if (typeof C !== 'function' || !(C === Event || C.prototype instanceof Event)) {
+          C = Event;
+        }
+        return new C('');
+      }
+      // Broken and not put back: the notice is shown at once (below).
+      var unrepaired = false;
+      try {
+        var broken = !isNative(document.createEvent);
+        if (!broken) {
+          try { document.createEvent('Event'); } catch (e) { broken = true; }
+        }
+        if (broken) {
+          var createEvent = nativeCreateEvent();
+          Object.defineProperty(document, 'createEvent', {
+            configurable: true,
+            writable: false,
+            value: createEvent
+              ? function (type) { return createEvent.call(document, type); }
+              : byConstructor
+          });
+        }
+        if (broken) {
+          try { document.createEvent('Event'); } catch (e) { unrepaired = true; }
+        }
+      } catch (e) {
+        // Nothing to put back: the notice below still helps.
+        unrepaired = true;
+      }
+
+      var shown = false;
+      function notice() {
+        if (shown || !document.body) return;
+        shown = true;
+        var box = document.createElement('div');
+        box.setAttribute('role', 'alert');
+        box.style.cssText = 'position:fixed;z-index:2147483647;left:16px;right:16px;' +
+          'top:calc(env(safe-area-inset-top, 0px) + 12px);max-width:448px;margin:0 auto;' +
+          'background:#fff;color:#272727;border-radius:12px;padding:14px 16px;' +
+          'font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
+          'box-shadow:0 4px 16px rgba(39,39,39,.12);display:flex;gap:12px;align-items:flex-start';
+        var text = document.createElement('div');
+        text.style.flex = '1';
+        text.textContent = 'Une extension de ton navigateur gêne Osuo. ' +
+          'Essaie sans elle, ou ouvre Osuo dans un autre navigateur (Chrome, Safari).';
+        var close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = 'OK';
+        close.setAttribute('aria-label', 'Fermer');
+        close.style.cssText = 'border:0;background:none;color:#5A3BDB;font:600 14px system-ui,sans-serif;' +
+          'padding:4px 8px;min-height:32px;cursor:pointer';
+        close.onclick = function () { box.remove(); };
+        box.appendChild(text);
+        box.appendChild(close);
+        document.body.appendChild(box);
+      }
+      function fromForeign(error, file) {
+        var stack = (error && error.stack) || '';
+        return foreign.test(file || '') || foreign.test(stack);
+      }
+      window.addEventListener('error', function (e) {
+        if (fromForeign(e.error, e.filename)) notice();
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        if (fromForeign(e.reason)) notice();
+      });
+      if (unrepaired) {
+        if (document.body) notice();
+        else document.addEventListener('DOMContentLoaded', notice);
+      }
+    })();
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
@@ -137,7 +256,7 @@ addEventListener("message", eventListener);
 if (!window._flutter) {
   window._flutter = {};
 }
-_flutter.buildConfig = {"engineRevision":"89c39edfdfae2949f6806e4a315c0c08522238b7","wasmHashes":{"canvaskit.wasm":"fbed517a43e82452404446683f00f2e876d835aed84410695759e67b6bb01cd3","chromium/canvaskit.wasm":"ae8ff1d858140f7b1300ced3fa89fb8c9dce0a400a0f4f1e11f6dcfb3315fdcf","skwasm.wasm":"e540fd5e8303b7b68ec2718cb49e9c421f8ade3075b15e02a7059a62654df9a1","skwasm_heavy.wasm":"565f5cc1cca6ab120f11934b105f01fec4b58b480c82e0889dca93af8e6f8635","webparagraph/canvaskit.wasm":"0ce1b05082efdc8529550e8a01f6ff0593972d55525035010e26f5600aa9f254","wimp.wasm":"e924eaafd801d41e017d178f3fd5cf8a417f641fe35c9ed34a4e1d7582283e0c","sqlite3.wasm":"13d3f11d05b39ba0618a7115fb41640a5d48b6300f5d3f325f554b42bd6688a4"},"builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"},{}]};
+_flutter.buildConfig = {"engineRevision":"89c39edfdfae2949f6806e4a315c0c08522238b7","wasmHashes":{"canvaskit.wasm":"fbed517a43e82452404446683f00f2e876d835aed84410695759e67b6bb01cd3","chromium/canvaskit.wasm":"ae8ff1d858140f7b1300ced3fa89fb8c9dce0a400a0f4f1e11f6dcfb3315fdcf","skwasm.wasm":"e540fd5e8303b7b68ec2718cb49e9c421f8ade3075b15e02a7059a62654df9a1","skwasm_heavy.wasm":"565f5cc1cca6ab120f11934b105f01fec4b58b480c82e0889dca93af8e6f8635","webparagraph/canvaskit.wasm":"0ce1b05082efdc8529550e8a01f6ff0593972d55525035010e26f5600aa9f254","wimp.wasm":"e924eaafd801d41e017d178f3fd5cf8a417f641fe35c9ed34a4e1d7582283e0c"},"builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"},{}],"useLocalCanvasKit":true};
 
 
 // Osuo web test version: Flutter on the web never reads the iPhone safe
@@ -147,7 +266,7 @@ _flutter.buildConfig = {"engineRevision":"89c39edfdfae2949f6806e4a315c0c08522238
 // browser never serves an old main.dart.js from its cache (GitHub Pages
 // keeps files 10 min).
 (function () {
-  var v = "3269103944" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
+  var v = "3700654991" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
   if (!v || !_flutter.buildConfig) return;
   (_flutter.buildConfig.builds || []).forEach(function (b) {
     if (b.mainJsPath) b.mainJsPath += '?v=' + encodeURIComponent(v);
@@ -156,7 +275,7 @@ _flutter.buildConfig = {"engineRevision":"89c39edfdfae2949f6806e4a315c0c08522238
 
 _flutter.loader.load({
   serviceWorkerSettings: {
-    serviceWorkerVersion: "3269103944" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
+    serviceWorkerVersion: "3700654991" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
   },
   onEntrypointLoaded: async function (engineInitializer) {
     const appRunner = await engineInitializer.initializeEngine({
