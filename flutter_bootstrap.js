@@ -48,7 +48,7 @@ _flutter.buildConfig = {"engineRevision":"89c39edfdfae2949f6806e4a315c0c08522238
 // browser never serves an old main.dart.js from its cache (GitHub Pages
 // keeps files 10 min).
 (function () {
-  var v = "2636854388" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
+  var v = "2637800532" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */;
   if (!v || !_flutter.buildConfig) return;
   (_flutter.buildConfig.builds || []).forEach(function (b) {
     if (b.mainJsPath) b.mainJsPath += '?v=' + encodeURIComponent(v);
@@ -57,11 +57,14 @@ _flutter.buildConfig = {"engineRevision":"89c39edfdfae2949f6806e4a315c0c08522238
 
 _flutter.loader.load({
   serviceWorkerSettings: {
-    serviceWorkerVersion: "2636854388" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
+    serviceWorkerVersion: "2637800532" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
   },
   onEntrypointLoaded: async function (engineInitializer) {
     const appRunner = await engineInitializer.initializeEngine({
       hostElement: document.getElementById('osuo-app'),
+      // Fallback fonts served by osuo-web (audit I3), never by
+      // fonts.gstatic.com: tool/web_fallback_fonts.py.
+      fontFallbackBaseUrl: 'fonts/fallback/',
     });
     await appRunner.runApp();
   },
